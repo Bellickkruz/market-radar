@@ -95,16 +95,23 @@ export function SolanaBuy({ market, side }: { market: JupMarket; side: Side }) {
   // Follow the order until Jupiter's keepers fill it (or it fails).
   useEffect(() => {
     if (stage.s !== "sent" || ["filled", "failed"].includes(stage.status)) return;
+    const owner = me?.address;
     let live = true;
     const t = setInterval(async () => {
       try {
         const r = await api(`op=status&order=${stage.order}`);
-        const st = String(r.status ?? r.data?.status ?? r.order?.status ?? "pending").toLowerCase();
+        let st = String(r.status ?? r.data?.status ?? r.order?.status ?? "pending").toLowerCase();
+        // Once the keepers fill it, the order account closes: if the position holds contracts, it's bought.
+        if (st !== "filled" && st !== "failed" && owner) {
+          const p = await api(`op=positions&owner=${owner}`).catch(() => null);
+          const held = (p?.data ?? []).some((x: any) => x.marketId === market.market_ref && x.isYes === (side === "YES") && Number(x.contractsMicro ?? 0) > 0);
+          if (held && !(r.order?.status === "created")) st = st.includes("partial") ? "partially_filled" : "filled";
+        }
         if (live) setStage((x) => (x.s === "sent" ? { ...x, status: st } : x));
       } catch { /* not indexed yet: keep waiting */ }
     }, 3000);
     return () => { live = false; clearInterval(t); };
-  }, [stage]);
+  }, [stage, me?.address]);
 
   const buy = async () => {
     if (!me) return;
@@ -125,13 +132,13 @@ export function SolanaBuy({ market, side }: { market: JupMarket; side: Side }) {
   );
 
   if (stage.s === "sent") {
-    const done = stage.status === "filled", failed = stage.status === "failed";
+    const done = stage.status === "filled" || stage.status.includes("partial"), failed = stage.status === "failed";
     return (
       <div className="fund stack">
         <div className="deal">
           <b>{done ? `✅ Bought ${side} on Solana` : failed ? "❌ The order wasn't filled" : "⏳ Order sent, waiting for Jupiter to fill it…"}</b>
           <p className="small" style={{ margin: "6px 0 0" }}>
-            {money(amount)} on <b>{side}</b> at about {cents(price)} · status: <b>{stage.status}</b>
+            {money(amount)} on <b>{side}</b> at about {cents(price)} · status: <b>{stage.status.replace(/_/g, " ")}</b>
             {stage.fees ? <> · fees {money(Number(stage.fees) / 1e6)}</> : null}
           </p>
           <p className="small" style={{ margin: "6px 0 0" }}><a href={solscan(stage.sig)} target="_blank" rel="noreferrer">See the transaction on Solscan ↗</a></p>
@@ -180,10 +187,11 @@ export function SolanaBuy({ market, side }: { market: JupMarket; side: Side }) {
 }
 
 interface Position {
-  positionPubkey: string; isYes: boolean; marketId?: string; marketTitle?: string; eventTitle?: string;
+  positionPubkey?: string; pubkey?: string; isYes: boolean; marketId?: string; marketTitle?: string; eventTitle?: string;
   contracts?: string | number; contractsDecimal?: string; totalCostUsd?: string | number; valueUsd?: string | number;
   pnlUsd?: string | number; claimable?: boolean; claimed?: boolean; payoutUsd?: string | number;
   market?: { title?: string }; event?: { metadata?: { title?: string } };
+  eventMetadata?: { title?: string }; marketMetadata?: { title?: string }; contractsMicro?: string;
 }
 const usdMicro = (v: unknown) => (v == null || v === "" ? null : Number(v) / 1e6);
 
@@ -201,9 +209,10 @@ export function SolanaPositions() {
   useEffect(() => { setRows(null); load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [me?.address]);
   if (!me) return null;
 
+  const pk = (p: Position) => p.pubkey ?? p.positionPubkey ?? "";
   const claim = async (p: Position) => {
-    setClaiming(p.positionPubkey);
-    try { const r = await api("op=claim", { owner: me.address, position: p.positionPubkey }); await submit(me, r); await load(); }
+    setClaiming(pk(p));
+    try { const r = await api("op=claim", { owner: me.address, position: pk(p) }); await submit(me, r); await load(); }
     catch (e) { setErr(String((e as Error).message ?? e)); }
     setClaiming("");
   };
@@ -218,11 +227,13 @@ export function SolanaPositions() {
       {err && <p className="err small">{err}</p>}
       {rows == null ? <p className="muted small">Loading…</p> : rows.length === 0 ? <p className="muted small">No positions yet. Tap a Jupiter price to buy one.</p> : (
         <div className="stack" style={{ gap: 8 }}>
-          {rows.map((p) => {
-            const title = p.marketTitle ?? p.market?.title ?? p.eventTitle ?? p.event?.metadata?.title ?? "Market";
+          {rows.filter((p) => Number(p.contractsMicro ?? 1) > 0 || p.claimable).map((p) => {
+            const ev = p.eventMetadata?.title ?? p.eventTitle ?? p.event?.metadata?.title;
+            const mk = p.marketMetadata?.title ?? p.marketTitle ?? (typeof p.market === "object" ? p.market?.title : undefined);
+            const title = ev && mk && mk !== ev ? `${ev} — ${mk}` : ev ?? mk ?? "Market";
             const cost = usdMicro(p.totalCostUsd), value = usdMicro(p.valueUsd), pnl = usdMicro(p.pnlUsd);
             return (
-              <div key={p.positionPubkey} className="row" style={{ justifyContent: "space-between", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+              <div key={pk(p)} className="row" style={{ justifyContent: "space-between", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
                 <div>
                   <b className="small">{p.isYes ? "YES" : "NO"}</b> <span className="small">{title}</span>
                   <p className="muted small" style={{ margin: 0 }}>
@@ -231,7 +242,7 @@ export function SolanaPositions() {
                   </p>
                 </div>
                 {p.claimable && !p.claimed && (
-                  <button className="btn small" disabled={claiming === p.positionPubkey} onClick={() => claim(p)}>{claiming === p.positionPubkey ? "Claiming…" : `Claim ${usdMicro(p.payoutUsd) != null ? money(usdMicro(p.payoutUsd)!) : ""}`}</button>
+                  <button className="btn small" disabled={claiming === pk(p)} onClick={() => claim(p)}>{claiming === pk(p) ? "Claiming…" : `Claim ${usdMicro(p.payoutUsd) != null ? money(usdMicro(p.payoutUsd)!) : ""}`}</button>
                 )}
               </div>
             );
