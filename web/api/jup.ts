@@ -1,5 +1,5 @@
 // /api/jup : buy a prediction-market position on Solana through Jupiter's Prediction API.
-// The API key stays on the server. Market Radar never signs or holds money: it asks Jupiter to
+// The API key, when set, stays on the server. Market Radar never signs or holds money: it asks Jupiter to
 // build the transaction, the user's own Solana wallet signs and sends it, and we only read back
 // the order status and the user's positions.
 //
@@ -9,7 +9,7 @@
 //   POST /api/jup?op=claim     { owner, position }                         -> { transaction } for a winning position
 //   GET  /api/jup?op=search&q=..&provider=polymarket|kalshi              -> what Jupiter lists
 //   GET  /api/jup?op=region                                               -> can this visitor buy?
-import { JUP_API } from "./_venues.js";
+import { JUP_API, jupHeaders } from "./_venues.js";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 // Jupiter refuses buy orders from these countries; we refuse them first, by the visitor's IP.
@@ -18,11 +18,9 @@ const MIN_USD = 5, MAX_USD = 500;
 const isPubkey = (s: unknown) => typeof s === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
 
 async function jup(path: string, init: RequestInit = {}) {
-  const key = process.env.JUPITER_API_KEY;
-  if (!key) throw Object.assign(new Error("Jupiter isn't configured on this server."), { status: 503 });
   const res = await fetch(JUP_API + path, {
     ...init,
-    headers: { accept: "application/json", "content-type": "application/json", "x-api-key": key },
+    headers: { ...jupHeaders(), "content-type": "application/json" },
     signal: AbortSignal.timeout(12_000),
   });
   const body = await res.json().catch(() => ({}));

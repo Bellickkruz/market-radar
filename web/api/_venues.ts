@@ -253,12 +253,13 @@ export async function getManifold(slug: string): Promise<Market | null> {
 
 // ---- Jupiter Predict (Solana) -------------------------------------------------------------
 // Jupiter routes orders to Polymarket and Kalshi liquidity and settles on Solana in USDC.
-// Prices are micro-USD (1,000,000 = $1). Needs JUPITER_API_KEY (server side only).
-export const JUP_API = "https://api.jup.ag/prediction/v1";
+// Prices are micro-USD (1,000,000 = $1). With JUPITER_API_KEY (server side only) we use the keyed
+// API; without it, Jupiter's keyless lite API, which has lower rate limits.
+export const JUP_API = process.env.JUPITER_API_KEY ? "https://api.jup.ag/prediction/v1" : "https://lite-api.jup.ag/prediction/v1";
+export const jupHeaders = (): Record<string, string> =>
+  process.env.JUPITER_API_KEY ? { accept: "application/json", "x-api-key": process.env.JUPITER_API_KEY } : { accept: "application/json" };
 export async function jupGet(path: string): Promise<any> {
-  const key = process.env.JUPITER_API_KEY;
-  if (!key) throw new Error("JUPITER_API_KEY not set");
-  const res = await fetch(JUP_API + path, { headers: { accept: "application/json", "x-api-key": key }, signal: AbortSignal.timeout(TIMEOUT_MS + 2000) });
+  const res = await fetch(JUP_API + path, { headers: jupHeaders(), signal: AbortSignal.timeout(TIMEOUT_MS + 2000) });
   if (!res.ok) throw new Error(`Jupiter ${res.status}`);
   return res.json();
 }
@@ -290,7 +291,6 @@ export function jupiterMarket(m: any, event: any): Market | null {
   };
 }
 export async function searchJupiter(query: string): Promise<Market[]> {
-  if (!process.env.JUPITER_API_KEY) return [];
   const runs = await Promise.allSettled(["polymarket", "kalshi"].map((prov) => jupGet(`/events/search?query=${q(query.slice(0, 200))}&provider=${prov}&limit=10`)));
   const out: Market[] = [];
   for (const r of runs) {
