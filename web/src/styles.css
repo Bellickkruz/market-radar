@@ -311,3 +311,10 @@ footer.site-footer { max-width: 1120px; text-align: left; display: grid; gap: 10
   .icon-btn { width: 32px; height: 32px; }
 }
 .btn:disabled { background: var(--navy); }
+
+.blip.sol .blip-dot { background: #14f195; box-shadow: 0 0 14px #9945ff; }
+.blip.sol .blip-label { border-color: #9945ff; color: #c4a3ff; }
+.sol-panel h2 { display: flex; align-items: center; gap: 8px; }
+.sol-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; text-align: left; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; width: 100%; }
+.sol-row:hover b { color: var(--accent); }
+.sol-row .px { font-family: ui-monospace, Menlo, monospace; font-size: 13px; white-space: nowrap; }

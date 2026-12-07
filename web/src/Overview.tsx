@@ -44,7 +44,7 @@ function Flash({ value, children }: { value: number | null | undefined; children
 const BLIPS = [
   { name: "Polymarket", a: 38, r: 0.72 },
   { name: "Kalshi", a: 118, r: 0.5 },
-  { name: "Radar Pools", a: 186, r: 0.82, near: true },
+  { name: "Jupiter · Solana", a: 186, r: 0.82, sol: true },
   { name: "Limitless", a: 248, r: 0.62 },
   { name: "Manifold", a: 318, r: 0.42 },
 ];
@@ -59,7 +59,7 @@ export function Radar() {
         {BLIPS.map((b) => {
           const rad = (b.a * Math.PI) / 180;
           return (
-            <div key={b.name} className={`blip ${b.near ? "near" : ""}`}
+            <div key={b.name} className={`blip ${"sol" in b && b.sol ? "sol" : ""}`}
               style={{ left: `${50 + b.r * 50 * Math.sin(rad)}%`, top: `${50 - b.r * 50 * Math.cos(rad)}%`, ["--delay" as string]: `${(b.a / 360) * 4}s` }}>
               <span className="blip-dot" />
               <span className="blip-pin" />
@@ -126,7 +126,7 @@ export function Board({ onOpen }: { onOpen: (query: string, fundCheapest: boolea
             <span className="tnum gap" title={`Price gap ${r.gap_cents}¢; after trading fees and moving money: ${r.net_gap_cents ?? "?"}¢`}>
               {r.net_gap_cents == null ? <b>{r.gap_cents}¢</b> : r.net_gap_cents > 0 ? <b>{r.net_gap_cents}¢</b> : <small className="net eaten">no real saving</small>}
             </span>
-            <button className="btn small fund-btn" onClick={() => onOpen(r.query, true)}>Fund cheapest</button>
+            <button className="btn small fund-btn" onClick={() => onOpen(r.query, true)}>{r.cheapest_yes === "jupiter" ? "Buy cheapest on Solana" : "Fund cheapest"}</button>
           </div>
         ))}
       </div>

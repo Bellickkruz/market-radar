@@ -9,6 +9,7 @@
 //   GET  /api/jup?op=positions&owner=<wallet>                             -> open and settled positions
 //   POST /api/jup?op=claim     { owner, position }                         -> { transaction } for a winning position
 //   GET  /api/jup?op=search&q=..&provider=polymarket|kalshi              -> what Jupiter lists
+//   GET  /api/jup?op=featured                                          -> live Jupiter markets for the home page
 //   GET  /api/jup?op=region                                               -> can this visitor buy?
 import { JUP_API, jupHeaders } from "./_venues.js";
 
@@ -60,6 +61,22 @@ export default async function handler(req: any, res: any) {
       if (!qs) return send(400, { error: "Add ?q=" });
       const r = await jup(`/events/search?query=${encodeURIComponent(qs)}&provider=${provider}&limit=5`);
       return send(200, { pagination: r.pagination, events: (r.data ?? []).map((e: any) => ({ eventId: e.eventId, isActive: e.isActive, title: e.metadata?.title, markets: (e.markets ?? []).slice(0, 3).map((m: any) => ({ marketId: m.marketId, title: m.title, status: m.status, provider: m.provider, pricing: m.pricing, tradable: m.tradable })) })) });
+    }
+
+    if (op === "featured") {
+      // A few live, liquid Jupiter markets with a real price on both sides, for the home page.
+      const r = await jup(`/events?filter=trending&includeMarkets=true&start=0&end=12`);
+      const rows: any[] = [];
+      for (const e of r.data ?? []) {
+        const m = (e.markets ?? []).filter((x: any) => x.status === "open").sort((a: any, b: any) => Number(b.pricing?.volume ?? 0) - Number(a.pricing?.volume ?? 0))[0];
+        const y = Number(m?.pricing?.buyYesPriceUsd) / 1e6, n = Number(m?.pricing?.buyNoPriceUsd) / 1e6;
+        if (!m || !(y > 0.05 && y < 0.95)) continue;
+        const et = e.metadata?.title ?? "";
+        rows.push({ eventId: e.eventId, title: m.title && !/^(yes|no)$/i.test(m.title) && m.title !== et ? `${et} — ${m.title}` : et, search: et, yes: y, no: n, source: m.provider === "polymarket" ? "Polymarket" : "Kalshi", volume: Number(e.volumeUsd ?? 0) });
+        if (rows.length >= 5) break;
+      }
+      res.setHeader("cache-control", "public, s-maxage=60, stale-while-revalidate=300");
+      res.statusCode = 200; res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ rows }));
     }
 
     if (op === "order" && req.method === "POST") {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Pools } from "./Pools";
 import { Board, PoolsPanel, Radar, Rates } from "./Overview";
-import { SolanaBuy, SolanaPositions, useSolanaWallet } from "./Solana";
+import { SolanaBuy, SolanaPanel, SolanaPositions, useSolanaWallet } from "./Solana";
 import {
   DESTINATIONS, ORIGINS, OUR_FEE_PCT, USDC_CONTRACT, friendlyAmount, looksLikeAddress, quote, signupUrl, swapStatus,
   type Chain, type Destination, type Origin, type Quote, type SwapStatus,
@@ -111,11 +111,11 @@ export function App() {
         {net === "testnet" ? <Pools focus={focus} /> : <>
         <section className={`top ${result || busy ? "compact" : ""}`}>
           <div className="top-text">
-            <span className="eyebrow">Prediction market aggregator · buy on Solana with Jupiter · fund anywhere with NEAR Intents</span>
+            <span className="eyebrow">Prediction market aggregator · buy on Solana</span>
             {!result && !busy && (
               <>
                 <h1>Every prediction market.<br /><span className="accent">One radar.</span></h1>
-                <p className="lead">Compare the same question on Polymarket, Kalshi, Limitless and Manifold, then fund the cheapest from any coin you hold.</p>
+                <p className="lead">Compare the same question on Polymarket, Kalshi, Limitless, Manifold and Jupiter, then buy the cheapest <b>on Solana, straight from your wallet</b>.</p>
               </>
             )}
             <form className="search" onSubmit={(e) => { e.preventDefault(); run(q); }}>
@@ -132,12 +132,13 @@ export function App() {
         </section>
 
         {error && <div className="card bad">{error}</div>}
-        {busy && <div className="card center muted scanning"><span className="spinner dark" /> Scanning Polymarket, Kalshi, Limitless and Manifold…</div>}
+        {busy && <div className="card center muted scanning"><span className="spinner dark" /> Scanning Polymarket, Kalshi, Limitless, Manifold and Jupiter…</div>}
         {!busy && result && <Results result={result} picked={picked} onPick={setPicked} onPool={(id) => setNet("testnet", id)} />}
         {!result && !busy && (
           <div className="overview">
             <Board onOpen={(query, fund) => run(query, fund)} />
             <aside className="side">
+              <SolanaPanel onOpen={(query) => run(query)} />
               <Rates />
               <PoolsPanel onOpen={(id) => setNet("testnet", id)} />
             </aside>
@@ -146,13 +147,14 @@ export function App() {
         </>}
       </main>
       <footer className="site-footer">
-        <div className="foot-brand"><img src="/radar.svg" alt="" /> <b>Market Radar</b> <span className="muted">· built on NEAR</span></div>
+        <div className="foot-brand"><img src="/radar.svg" alt="" /> <b>Market Radar</b> <span className="muted">· buy on Solana with Jupiter · fund anywhere with NEAR Intents</span></div>
         <nav>
           <a href="https://github.com/Bellickkruz/market-radar" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://developers.jup.ag/docs/prediction" target="_blank" rel="noreferrer">Jupiter Prediction API</a>
           <a href="https://testnet.nearblocks.io/address/pools.mradar-mwcw3x85.testnet" target="_blank" rel="noreferrer">Radar Pools contract</a>
           <a href="https://docs.near-intents.org" target="_blank" rel="noreferrer">NEAR Intents</a>
         </nav>
-        <p className="muted">Market Radar never holds your money: NEAR Intents sends it from your wallet straight to your own venue account. Prices are live quotes, not advice. Check that prediction markets are legal where you live.</p>
+        <p className="muted">Market Radar never holds your money: Solana buys are signed and sent by your own wallet, and NEAR Intents funding goes from your wallet straight to your own venue account. Prices are live quotes, not advice. Check that prediction markets are legal where you live.</p>
       </footer>
     </>
   );

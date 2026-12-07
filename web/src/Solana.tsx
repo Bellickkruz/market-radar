@@ -241,3 +241,32 @@ export function SolanaPositions() {
     </article>
   );
 }
+
+interface Featured { eventId: string; title: string; search: string; yes: number; no: number; source: string }
+
+/** Home page: live Jupiter markets you can buy on Solana, plus your wallet and positions. */
+export function SolanaPanel({ onOpen }: { onOpen: (query: string) => void }) {
+  const [rows, setRows] = useState<Featured[] | null>(null);
+  const me = useSolanaWallet();
+  useEffect(() => {
+    const load = () => api("op=featured").then((r) => setRows(r.rows ?? [])).catch(() => setRows([]));
+    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
+  }, []);
+  return (
+    <section className="card sol-panel">
+      <h2>Buy on Solana <span className="venue v-jupiter">Jupiter</span></h2>
+      <p className="muted small" style={{ marginTop: 0 }}>Polymarket and Kalshi markets, bought in USDC from your own Solana wallet in seconds. Tap one to compare it everywhere first.</p>
+      {rows == null ? <p className="muted small">Loading live markets…</p> : rows.length === 0 ? <p className="muted small">Jupiter didn't answer; search any market above.</p> :
+        rows.map((r) => (
+          <button key={r.eventId} className="sol-row" onClick={() => onOpen(r.search)}>
+            <span><b className="small">{r.title}</b><br /><span className="muted small">via {r.source}</span></span>
+            <span className="px"><span style={{ color: "var(--yes)" }}>YES {cents(r.yes)}</span><br /><span style={{ color: "var(--no)" }}>NO {cents(r.no)}</span></span>
+          </button>
+        ))}
+      <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4 }}>
+        <ConnectWallet />
+      </div>
+      {me && <SolanaPositions />}
+    </section>
+  );
+}
