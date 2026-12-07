@@ -7,6 +7,7 @@
 //   GET  /api/jup?op=status&order=<orderPubkey>                            -> order status
 //   GET  /api/jup?op=positions&owner=<wallet>                             -> open and settled positions
 //   POST /api/jup?op=claim     { owner, position }                         -> { transaction } for a winning position
+//   GET  /api/jup?op=search&q=..&provider=polymarket|kalshi              -> what Jupiter lists
 //   GET  /api/jup?op=region                                               -> can this visitor buy?
 import { JUP_API } from "./_venues.js";
 
@@ -51,6 +52,15 @@ export default async function handler(req: any, res: any) {
     if (op === "region") {
       const c = country(req);
       return send(200, { country: c || null, canBuy: !BLOCKED.has(c) });
+    }
+
+    if (op === "search") {
+      // Jupiter's own search, trimmed: lets anyone check what Jupiter lists for a query.
+      const qs = String(url.searchParams.get("q") || "").slice(0, 200);
+      const provider = url.searchParams.get("provider") === "kalshi" ? "kalshi" : "polymarket";
+      if (!qs) return send(400, { error: "Add ?q=" });
+      const r = await jup(`/events/search?query=${encodeURIComponent(qs)}&provider=${provider}&limit=5`);
+      return send(200, { pagination: r.pagination, events: (r.data ?? []).map((e: any) => ({ eventId: e.eventId, isActive: e.isActive, title: e.metadata?.title, markets: (e.markets ?? []).slice(0, 3).map((m: any) => ({ marketId: m.marketId, title: m.title, status: m.status, provider: m.provider, pricing: m.pricing, tradable: m.tradable })) })) });
     }
 
     if (op === "order" && req.method === "POST") {
