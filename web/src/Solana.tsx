@@ -8,7 +8,8 @@ import { canSignOnly, connect, onWalletsChange, signAndSend, signOnly, solanaWal
 type Side = "YES" | "NO";
 export interface JupMarket { market_ref: string; title: string; yes_price: number | null; no_price: number | null; source?: string | null; tradable?: boolean }
 
-const cents = (p: number | null) => (p == null ? "–" : `${Math.round(p * 100)}¢`);
+// Show a decimal near the ends (99.7¢, 0.4¢), where whole cents would hide the price.
+const cents = (p: number | null) => (p == null ? "–" : `${Number.isInteger(Math.round(p * 1000) / 10) ? Math.round(p * 100) : (p * 100).toFixed(1)}¢`);
 const money = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const solscan = (sig: string) => `https://solscan.io/tx/${sig}`;
@@ -153,7 +154,7 @@ export function SolanaBuy({ market, side }: { market: JupMarket; side: Side }) {
           </div>
           {!amountOk && <p className="err small">Jupiter's minimum is $5 (Market Radar caps a single buy at $500).</p>}
           {amountOk && price ? (
-            <p className="hint">At {cents(price)} that's about <b>{shares.toFixed(1)} {side} contracts</b>, paying <b>{money(Math.floor(shares * 100) / 100)}</b> if {side} wins. Jupiter's trading fee is about {money(estFee)}{market.source ? `; the order fills against ${market.source} liquidity` : ""}.</p>
+            <p className="hint">At {cents(price)} that's about <b>{shares.toFixed(1)} {side} contracts</b>, paying <b>{money(Math.floor(shares * 100) / 100)}</b> if {side} wins. Jupiter's trading fee is about {estFee < 0.01 ? "under 1¢" : money(estFee)}{market.source ? `; the order fills against ${market.source} liquidity` : ""}.</p>
           ) : null}
         </div>
       </div>
