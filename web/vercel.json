@@ -8,6 +8,12 @@
     },
     "api/board.ts": {
       "maxDuration": 30
+    },
+    "api/jup.ts": {
+      "maxDuration": 30
     }
-  }
+  },
+  "regions": [
+    "fra1"
+  ]
 }

@@ -1,0 +1,103 @@
+// /api/jup : buy a prediction-market position on Solana through Jupiter's Prediction API.
+// The API key stays on the server. Market Radar never signs or holds money: it asks Jupiter to
+// build the transaction, the user's own Solana wallet signs and sends it, and we only read back
+// the order status and the user's positions.
+//
+//   POST /api/jup?op=order     { owner, marketId, side: "YES"|"NO", usd }  -> { transaction, order, fees }
+//   GET  /api/jup?op=status&order=<orderPubkey>                            -> order status
+//   GET  /api/jup?op=positions&owner=<wallet>                             -> open and settled positions
+//   POST /api/jup?op=claim     { owner, position }                         -> { transaction } for a winning position
+//   GET  /api/jup?op=region                                               -> can this visitor buy?
+import { JUP_API } from "./_venues.js";
+
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+// Jupiter refuses buy orders from these countries; we refuse them first, by the visitor's IP.
+const BLOCKED = new Set(["US", "KR", "AU"]);
+const MIN_USD = 5, MAX_USD = 500;
+const isPubkey = (s: unknown) => typeof s === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
+
+async function jup(path: string, init: RequestInit = {}) {
+  const key = process.env.JUPITER_API_KEY;
+  if (!key) throw Object.assign(new Error("Jupiter isn't configured on this server."), { status: 503 });
+  const res = await fetch(JUP_API + path, {
+    ...init,
+    headers: { accept: "application/json", "content-type": "application/json", "x-api-key": key },
+    signal: AbortSignal.timeout(12_000),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = body?.message || body?.error || `Jupiter answered ${res.status}`;
+    throw Object.assign(new Error(String(msg).slice(0, 200)), { status: res.status === 429 ? 429 : 400, code: body?.code });
+  }
+  return body;
+}
+
+function country(req: any): string {
+  return String(req.headers["x-vercel-ip-country"] || "").toUpperCase();
+}
+
+async function body(req: any): Promise<any> {
+  if (req.body && typeof req.body === "object") return req.body;
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  try { return JSON.parse(Buffer.concat(chunks).toString() || "{}"); } catch { return {}; }
+}
+
+export default async function handler(req: any, res: any) {
+  const url = new URL(req.url, "http://x");
+  const op = url.searchParams.get("op");
+  const send = (code: number, data: unknown) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.setHeader("cache-control", "no-store"); res.end(JSON.stringify(data)); };
+  try {
+    if (op === "region") {
+      const c = country(req);
+      return send(200, { country: c || null, canBuy: !BLOCKED.has(c) });
+    }
+
+    if (op === "order" && req.method === "POST") {
+      const c = country(req);
+      if (BLOCKED.has(c)) return send(451, { error: "Buying prediction markets through Jupiter isn't available in your country." });
+      const b = await body(req);
+      const usd = Number(b.usd);
+      if (!isPubkey(b.owner)) return send(400, { error: "Connect a Solana wallet first." });
+      if (typeof b.marketId !== "string" || !b.marketId || b.marketId.length > 120) return send(400, { error: "Unknown market." });
+      if (b.side !== "YES" && b.side !== "NO") return send(400, { error: "Pick YES or NO." });
+      if (!(usd >= MIN_USD && usd <= MAX_USD)) return send(400, { error: `Stake must be between $${MIN_USD} and $${MAX_USD}.` });
+      const r = await jup("/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          ownerPubkey: b.owner, marketId: b.marketId, isYes: b.side === "YES", isBuy: true,
+          depositAmount: String(Math.round(usd * 1e6)), depositMint: USDC,
+        }),
+      });
+      const o = r.order ?? {};
+      return send(200, {
+        transaction: r.transaction, txMeta: r.txMeta, execution: r.execution ?? null,
+        order: { orderPubkey: o.orderPubkey, positionPubkey: o.positionPubkey, contracts: o.contractsDecimal ?? o.contracts, newPayoutUsd: o.newPayoutUsd ?? null },
+        fees: { totalUsd: o.estimatedTotalFeeUsd ?? null, protocolUsd: o.estimatedProtocolFeeUsd ?? null, venueUsd: o.estimatedVenueFeeUsd ?? null },
+      });
+    }
+
+    if (op === "status") {
+      const order = url.searchParams.get("order");
+      if (!isPubkey(order)) return send(400, { error: "Unknown order." });
+      return send(200, await jup(`/orders/status/${order}`));
+    }
+
+    if (op === "positions") {
+      const owner = url.searchParams.get("owner");
+      if (!isPubkey(owner)) return send(400, { error: "Connect a Solana wallet first." });
+      return send(200, await jup(`/positions?ownerPubkey=${owner}`));
+    }
+
+    if (op === "claim" && req.method === "POST") {
+      const b = await body(req);
+      if (!isPubkey(b.owner) || !isPubkey(b.position)) return send(400, { error: "Unknown position." });
+      const r = await jup(`/positions/${b.position}/claim`, { method: "POST", body: JSON.stringify({ ownerPubkey: b.owner }) });
+      return send(200, { transaction: r.transaction, txMeta: r.txMeta, payoutUsd: r.position?.payoutAmountUsd ?? null });
+    }
+
+    return send(404, { error: "Unknown operation." });
+  } catch (e: any) {
+    send(e.status ?? 500, { error: e.message ?? "Something went wrong.", code: e.code });
+  }
+}
