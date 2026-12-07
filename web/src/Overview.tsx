@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ORIGINS, friendlyAmount, quote } from "./lib/intents";
 import { closesMs, relay, share, view, type PoolMarket } from "./lib/pools";
 
-type VenueId = "polymarket" | "kalshi" | "limitless" | "manifold";
+type VenueId = "polymarket" | "kalshi" | "limitless" | "manifold" | "jupiter";
 interface BoardRow {
   query: string;
   question: string;
@@ -19,6 +19,7 @@ const VENUE_COLS: { id: VenueId; name: string }[] = [
   { id: "kalshi", name: "Kalshi" },
   { id: "limitless", name: "Limitless" },
   { id: "manifold", name: "Manifold" },
+  { id: "jupiter", name: "Jupiter · Solana" },
 ];
 const cents = (p: number | null | undefined) => (p == null ? "–" : `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}¢`);
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Pools } from "./Pools";
 import { Board, PoolsPanel, Radar, Rates } from "./Overview";
+import { SolanaBuy, SolanaPositions, useSolanaWallet } from "./Solana";
 import {
   DESTINATIONS, ORIGINS, OUR_FEE_PCT, USDC_CONTRACT, friendlyAmount, looksLikeAddress, quote, signupUrl, swapStatus,
   type Chain, type Destination, type Origin, type Quote, type SwapStatus,
@@ -10,8 +11,11 @@ import {
 // ---------------------------------------------------------------- types
 
 interface Market {
-  venue: "polymarket" | "kalshi" | "limitless" | "manifold";
+  venue: "polymarket" | "kalshi" | "limitless" | "manifold" | "jupiter";
   venue_name: string;
+  /** Jupiter: where the liquidity comes from, and whether it can be bought on Solana now. */
+  source?: string | null;
+  tradable?: boolean;
   trust: "regulated" | "high" | "medium" | "play_money";
   market_ref: string;
   title: string;
@@ -214,7 +218,7 @@ function Results({ result, picked, onPick, onPool }: { result: SearchResult; pic
               <div key={m.market_ref} className="cmp-row">
                 <div className="cmp-venue">
                   <span className={`venue v-${m.venue}`}>{m.venue_name}</span>
-                  <a className="small" href={m.url} target="_blank" rel="noreferrer">open ↗</a>
+                  {m.venue === "jupiter" ? <span className="pill pill-sol small">buy here on Solana</span> : <a className="small" href={m.url} target="_blank" rel="noreferrer">open ↗</a>}
                 </div>
                 <Prices m={m} cheapYes={c.cheapest_yes === m.market_ref} cheapNo={c.cheapest_no === m.market_ref} picked={picked} onPick={onPick} />
                 <AllIn cost={c.costs?.find((x) => x.ref === m.market_ref)} />
@@ -224,7 +228,9 @@ function Results({ result, picked, onPick, onPool }: { result: SearchResult; pic
           <p className="hint">
             Real cost = the price + the site's fee + the cost of sending your money there. Two sites can judge the same question differently, so read each site's rules before you bet.
           </p>
-          {pickedInGroup && <Fund key={picked!.market.market_ref + picked!.side} market={picked!.market} side={picked!.side} dest={DESTINATIONS[picked!.market.venue as Destination["venue"]]} />}
+          {pickedInGroup && (picked!.market.venue === "jupiter"
+            ? <SolanaBuy key={picked!.market.market_ref + picked!.side} market={picked!.market} side={picked!.side} />
+            : <Fund key={picked!.market.market_ref + picked!.side} market={picked!.market} side={picked!.side} dest={DESTINATIONS[picked!.market.venue as Destination["venue"]]} />)}
         </article>
       )}
 
@@ -262,15 +268,21 @@ function Results({ result, picked, onPick, onPool }: { result: SearchResult; pic
               {" · "}<a href={m.url} target="_blank" rel="noreferrer">Open on {m.venue_name} ↗</a>
             </p>
             {m.trust === "play_money" && <p className="hint">Play money: shown as a crowd signal only, nothing to fund.</p>}
-            {picked?.market === m && m.venue !== "manifold" && (
+            {picked?.market === m && m.venue === "jupiter" && <SolanaBuy key={m.market_ref + picked.side} market={m} side={picked.side} />}
+            {picked?.market === m && m.venue !== "manifold" && m.venue !== "jupiter" && (
               <Fund key={m.market_ref + picked.side} market={m} side={picked.side} dest={DESTINATIONS[m.venue as Destination["venue"]]} />
             )}
           </article>
         ))}
       </div>
-      <p className="hint center">Tap a YES or NO price to fund that bet.</p>
+      <SolanaPositionsIfConnected />
+      <p className="hint center">Tap a YES or NO price to fund that bet. Jupiter prices can be bought right here from a Solana wallet.</p>
     </section>
   );
+}
+
+function SolanaPositionsIfConnected() {
+  return useSolanaWallet() ? <SolanaPositions /> : null;
 }
 
 /** The saving left after fees, in one plain sentence. */

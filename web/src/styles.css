@@ -93,6 +93,10 @@ label { display: block; font-weight: 600; margin-bottom: 6px; }
 .v-limitless { background: #111827; }
 :root[data-theme="dark"] .v-limitless { background: #475569; }
 .v-manifold { background: #7c3aed; }
+.v-jupiter { background: linear-gradient(90deg, #14f195, #9945ff); color: #0b0b12; }
+.pill-sol { background: rgba(153, 69, 255, .12); color: #7b3fe4; border: 1px solid rgba(153, 69, 255, .35); }
+:root[data-theme="dark"] .pill-sol { color: #c4a3ff; }
+.link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 .mtitle { font-size: 18px; margin: 6px 0 10px; }
 .prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .price { position: relative; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); background: var(--raised); color: var(--ink); border-radius: 12px; padding: 10px 14px; font: inherit; cursor: pointer; }
