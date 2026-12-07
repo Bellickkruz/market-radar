@@ -24,6 +24,11 @@ Prediction markets are not legal everywhere. Check before you trade.
 
 *Below: Market Radar as it was before this hackathon (built for the NEAR hackathon): search, comparison, funding venues from any coin through NEAR Intents, and Radar Pools on NEAR testnet.*
 
+- **NEAR hackathon demo video (on X):** https://x.com/Bellickkruz/status/2120967045974225007
+- **What was built for the NEAR hackathon:** [`pre-hackathon...pre-solana`](https://github.com/Bellickkruz/market-radar/compare/pre-hackathon...pre-solana) (see [Disclosure](#disclosure))
+- **Radar Pools contract (NEAR testnet):** [`pools.mradar-mwcw3x85.testnet`](https://testnet.nearblocks.io/address/pools.mradar-mwcw3x85.testnet); switch the header to **Testnet** to use it
+- **Other project by the same author:** [PayPact](https://github.com/Bellickkruz/paypact), escrowed invoice links on NEAR. The two projects share no code.
+
 ## The problem
 
 The same question ("Will Bitcoin reach $100k by the end of 2026?") trades on several prediction markets at different prices: in a live check on 2026-11-12, YES cost 9¢ on Kalshi and 5.5¢ on Polymarket. Finding the cheapest venue means searching each one separately. Using it is worse, because every venue takes money on a different chain: Polymarket wants USDC on Polygon, Limitless wants USDC on Base, and Kalshi takes USDC on networks such as Solana or Base. Someone holding NEAR, ETH, SOL or BTC first has to bridge and swap their way there.
