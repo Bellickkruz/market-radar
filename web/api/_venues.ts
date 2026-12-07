@@ -263,6 +263,8 @@ export async function jupGet(path: string): Promise<any> {
   if (!res.ok) throw new Error(`Jupiter ${res.status}`);
   return res.json();
 }
+// Jupiter sends times as Unix seconds; iso() expects milliseconds or a date string.
+const secs = (v: unknown) => (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v)) ? (Number(v) < 1e12 ? Number(v) * 1000 : Number(v)) : v);
 const micro = (v: unknown) => { const n = num(v); return n == null ? null : round(n / 1e6); };
 export function jupiterMarket(m: any, event: any): Market | null {
   if (!m || m.status !== "open") return null;
@@ -281,7 +283,7 @@ export function jupiterMarket(m: any, event: any): Market | null {
     no_price: no,
     volume: round(num(p.volume) ?? num(event?.volumeUsd), 0),
     volume_unit: "USD",
-    closes_at: iso(m.closeTime ?? event?.metadata?.closeTime),
+    closes_at: iso(secs(m.closeTime ?? event?.metadata?.closeTime)),
     url: `https://jup.ag/prediction/${encodeURIComponent(String(event?.eventId ?? m.eventId ?? ""))}`,
     // Jupiter's fee is quadratic in price, highest at 50c: its own example (100 contracts at
     // $0.25 cost $1.32 in fees) gives 0.07 x p x (1-p) per contract, the same curve as Kalshi.
@@ -294,12 +296,14 @@ export async function searchJupiter(query: string): Promise<Market[]> {
   const runs = await Promise.allSettled(["polymarket", "kalshi"].map((prov) => jupGet(`/events/search?query=${q(query.slice(0, 200))}&provider=${prov}&limit=6`)));
   const events = runs.flatMap((r) => (r.status === "fulfilled" ? r.value?.data ?? [] : [])).filter((e: any) => e?.isActive !== false);
   // Search returns events without their markets: fetch the markets of the top few events.
-  const full = await Promise.allSettled(events.slice(0, 8).map((e: any) => (e.markets?.length ? e : jupGet(`/events/${q(String(e.eventId))}?includeMarkets=true`))));
+  const full = await Promise.allSettled(events.slice(0, 6).map((e: any) => (e.markets?.length ? e : jupGet(`/events/${q(String(e.eventId))}?includeMarkets=true`))));
   const out: Market[] = [];
   for (const r of full) {
     if (r.status !== "fulfilled") continue;
     const event = r.value?.data ?? r.value;
-    for (const m of event?.markets ?? []) { const mk = jupiterMarket(m, event); if (mk) out.push(mk); }
+    // Big sports events carry hundreds of side markets (exact scores, props): keep the busiest few.
+    const ms = (event?.markets ?? []).map((m: any) => jupiterMarket(m, event)).filter(Boolean) as Market[];
+    out.push(...ms.sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0)).slice(0, 12));
   }
   return out;
 }
