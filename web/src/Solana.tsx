@@ -10,7 +10,7 @@ export interface JupMarket { market_ref: string; title: string; yes_price: numbe
 
 // Show a decimal near the ends (99.7¢, 0.4¢), where whole cents would hide the price.
 const cents = (p: number | null) => (p == null ? "–" : `${Number.isInteger(Math.round(p * 1000) / 10) ? Math.round(p * 100) : (p * 100).toFixed(1)}¢`);
-const money = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const solscan = (sig: string) => `https://solscan.io/tx/${sig}`;
 
@@ -237,7 +237,7 @@ export function SolanaPositions() {
                 <div>
                   <b className="small">{p.isYes ? "YES" : "NO"}</b> <span className="small">{title}</span>
                   <p className="muted small" style={{ margin: 0 }}>
-                    {p.contractsDecimal ?? p.contracts} contracts{cost != null ? ` · cost ${money(cost)}` : ""}{value != null ? ` · now ${money(value)}` : ""}{pnl != null ? ` · ${pnl >= 0 ? "+" : ""}${money(pnl)}` : ""}
+                    {p.contractsDecimal ?? p.contracts} contracts{cost != null ? ` · cost ${money(cost)}` : ""}{value != null ? ` · now ${money(value)}` : ""}{pnl != null ? ` · ${pnl >= 0 ? "+" : ""}${money(pnl)} P&L` : ""}
                     {p.claimed ? " · paid out" : ""}
                   </p>
                 </div>
