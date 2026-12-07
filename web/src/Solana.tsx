@@ -3,7 +3,7 @@
 // and we follow the order until Jupiter's keepers fill it.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Wallet } from "@wallet-standard/base";
-import { connect, onWalletsChange, signAndSend, solanaWallets, type Connected } from "./lib/solana";
+import { canSignOnly, connect, onWalletsChange, signAndSend, signOnly, solanaWallets, type Connected } from "./lib/solana";
 
 type Side = "YES" | "NO";
 export interface JupMarket { market_ref: string; title: string; yes_price: number | null; no_price: number | null; source?: string | null; tradable?: boolean }
@@ -24,6 +24,17 @@ function useWallets(): Wallet[] {
   const [list, setList] = useState<Wallet[]>(() => solanaWallets());
   useEffect(() => onWalletsChange(() => setList(solanaWallets())), []);
   return list;
+}
+
+/** Sign Jupiter's transaction and get it on chain: through Jupiter's /execute when the build asks
+ * for it and the wallet can sign without sending, otherwise the wallet sends it itself. */
+async function submit(me: Connected, built: { transaction: string; execution?: { context?: object } | null }): Promise<string> {
+  if (built.execution && canSignOnly(me)) {
+    const signedTransaction = await signOnly(me, built.transaction);
+    const r = await api("op=execute", { signedTransaction, context: built.execution.context });
+    return r.signature;
+  }
+  return signAndSend(me, built.transaction);
 }
 
 async function api(path: string, body?: object) {
@@ -100,7 +111,7 @@ export function SolanaBuy({ market, side }: { market: JupMarket; side: Side }) {
       setStage({ s: "building" });
       const r = await api("op=order", { owner: me.address, marketId: market.market_ref, side, usd: amount });
       setStage({ s: "signing" });
-      const sig = await signAndSend(me, r.transaction);
+      const sig = await submit(me, r);
       setStage({ s: "sent", sig, order: r.order.orderPubkey, status: "submitted", fees: r.fees?.totalUsd, payout: r.order?.newPayoutUsd });
     } catch (e) {
       const msg = String((e as Error).message ?? e);
@@ -191,7 +202,7 @@ export function SolanaPositions() {
 
   const claim = async (p: Position) => {
     setClaiming(p.positionPubkey);
-    try { const r = await api("op=claim", { owner: me.address, position: p.positionPubkey }); await signAndSend(me, r.transaction); await load(); }
+    try { const r = await api("op=claim", { owner: me.address, position: p.positionPubkey }); await submit(me, r); await load(); }
     catch (e) { setErr(String((e as Error).message ?? e)); }
     setClaiming("");
   };

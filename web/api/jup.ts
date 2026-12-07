@@ -4,6 +4,7 @@
 // the order status and the user's positions.
 //
 //   POST /api/jup?op=order     { owner, marketId, side: "YES"|"NO", usd }  -> { transaction, order, fees }
+//   POST /api/jup?op=execute   { signedTransaction, context }            -> Jupiter submits it, returns the signature
 //   GET  /api/jup?op=status&order=<orderPubkey>                            -> order status
 //   GET  /api/jup?op=positions&owner=<wallet>                             -> open and settled positions
 //   POST /api/jup?op=claim     { owner, position }                         -> { transaction } for a winning position
@@ -85,6 +86,15 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    if (op === "execute" && req.method === "POST") {
+      // The wallet signed Jupiter's transaction; Jupiter submits it and returns the signature.
+      const b = await body(req);
+      if (typeof b.signedTransaction !== "string" || b.signedTransaction.length > 4000) return send(400, { error: "Missing signed transaction." });
+      const r = await jup("/execute", { method: "POST", body: JSON.stringify({ signedTransaction: b.signedTransaction, ...(b.context && typeof b.context === "object" ? { context: b.context } : {}) }) });
+      if (r.status !== "Success") return send(400, { error: r.error || "Jupiter couldn't submit the transaction." });
+      return send(200, { signature: r.signature });
+    }
+
     if (op === "status") {
       const order = url.searchParams.get("order");
       if (!isPubkey(order)) return send(400, { error: "Unknown order." });
@@ -101,7 +111,7 @@ export default async function handler(req: any, res: any) {
       const b = await body(req);
       if (!isPubkey(b.owner) || !isPubkey(b.position)) return send(400, { error: "Unknown position." });
       const r = await jup(`/positions/${b.position}/claim`, { method: "POST", body: JSON.stringify({ ownerPubkey: b.owner }) });
-      return send(200, { transaction: r.transaction, txMeta: r.txMeta, payoutUsd: r.position?.payoutAmountUsd ?? null });
+      return send(200, { transaction: r.transaction, txMeta: r.txMeta, execution: r.execution ?? null, payoutUsd: r.position?.payoutAmountUsd ?? null });
     }
 
     return send(404, { error: "Unknown operation." });

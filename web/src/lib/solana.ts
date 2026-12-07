@@ -8,6 +8,7 @@ export interface Connected { wallet: Wallet; account: WalletAccount; address: st
 const CHAIN = "solana:mainnet";
 const CONNECT = "standard:connect";
 const SIGN_SEND = "solana:signAndSendTransaction";
+const SIGN = "solana:signTransaction";
 
 /** Wallets in this browser that can sign and send Solana transactions. */
 export function solanaWallets(): Wallet[] {
@@ -46,4 +47,19 @@ export async function signAndSend(c: Connected, transactionB64: string): Promise
   const [out] = await feature.signAndSendTransaction({ account: c.account, transaction: b64ToBytes(transactionB64), chain: CHAIN, options: { skipPreflight: false } });
   if (!out) throw new Error("The wallet didn't return a signature.");
   return bs58(out.signature);
+}
+
+const bytesToB64 = (b: Uint8Array) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+
+/** Can this wallet sign without sending (so Jupiter's /execute can submit it)? */
+export const canSignOnly = (c: Connected) => SIGN in c.wallet.features;
+
+/** Ask the wallet to sign (not send) a base64 transaction. Returns the signed transaction, base64. */
+export async function signOnly(c: Connected, transactionB64: string): Promise<string> {
+  const feature = c.wallet.features[SIGN] as {
+    signTransaction: (...inputs: { account: WalletAccount; transaction: Uint8Array; chain: string }[]) => Promise<{ signedTransaction: Uint8Array }[]>;
+  };
+  const [out] = await feature.signTransaction({ account: c.account, transaction: b64ToBytes(transactionB64), chain: CHAIN });
+  if (!out) throw new Error("The wallet didn't return a signed transaction.");
+  return bytesToB64(out.signedTransaction);
 }
