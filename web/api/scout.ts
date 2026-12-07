@@ -75,8 +75,24 @@ function fitsQuery(topic: string, m: Market): boolean {
   return dq === "any" || dm === "any" || dq === dm;
 }
 
+/** For a match market, which result it pays on: "draw", or the side named ("Barcelona"). Null if not a match result. */
+function outcomeOf(title: string): string | null {
+  if (/\b(draw|tie|tied)\b/i.test(title)) return "draw";
+  const dash = /\s—\s(.+)$/.exec(title);                     // Jupiter / Limitless: "Barcelona vs Man City — Barcelona"
+  if (dash && /\bvs\.?\b/i.test(title)) return dash[1]!;
+  const wins = /:\s*(.+?)\s+wins?\b/i.exec(title);             // Kalshi: "Barcelona vs Manchester City: Barcelona wins"
+  if (wins) return wins[1]!;
+  const will = /^will\s+(.+?)\s+(win|beat)\b/i.exec(title);    // Polymarket: "Will FC Barcelona win on 2026-12-08?"
+  if (will) return will[1]!;
+  return null;
+}
+
 /** Do two markets ask the same question? Levels and years must agree, and so must the direction. */
 function sameQuestion(a: Market, b: Market): boolean {
+  // In a match, "Barcelona wins", "Man City wins" and "draw" are three different questions.
+  const oa = outcomeOf(a.title), ob = outcomeOf(b.title);
+  if ((oa === "draw") !== (ob === "draw") && (oa || ob)) return false;
+  if (oa && ob && oa !== "draw" && ob !== "draw" && overlap(oa, ob) === 0) return false;
   const la = levels(a), lb = levels(b);
   if (!la.levels.every((x) => lb.levels.some((y) => near(x, y))) || !lb.levels.every((y) => la.levels.some((x) => near(x, y)))) return false;
   if (la.years.length && lb.years.length && !la.years.some((y) => lb.years.includes(y))) return false;
