@@ -14,7 +14,7 @@ const QUESTIONS = [
   "Manchester City",
 ];
 
-type VenueId = "polymarket" | "kalshi" | "limitless" | "manifold";
+type VenueId = "polymarket" | "kalshi" | "limitless" | "manifold" | "jupiter";
 
 export async function board() {
   const results = await Promise.allSettled(QUESTIONS.map((q) => search(q)));

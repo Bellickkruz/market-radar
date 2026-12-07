@@ -1,7 +1,7 @@
 // Read-only adapters for each prediction-market venue. Every adapter returns
 // normalized markets so ranking and output never depend on venue quirks.
 
-export type Venue = "polymarket" | "kalshi" | "limitless" | "manifold";
+export type Venue = "polymarket" | "kalshi" | "limitless" | "manifold" | "jupiter";
 
 export interface Market {
   venue: Venue;
@@ -16,6 +16,9 @@ export interface Market {
   url: string;
   /** Venue taker fee for buying one YES contract at yes_price, in USD (null = not known). */
   yes_fee?: number | null;
+  /** Jupiter only: where the liquidity comes from (Polymarket or Kalshi), and whether it can be bought on Solana now. */
+  source?: string | null;
+  tradable?: boolean;
 }
 
 // ---- Trading fees (each venue's own published rule, checked 2026-11-12) ------------------
@@ -43,6 +46,7 @@ export const VENUES: Record<Venue, { name: string; trust: "regulated" | "high" |
   polymarket: { name: "Polymarket", trust: "high", trustScore: 0.9, money: "USDC", note: "Largest crypto prediction market by volume; UMA-resolved." },
   limitless: { name: "Limitless", trust: "medium", trustScore: 0.7, money: "USDC", note: "Base-chain prediction market; smaller liquidity." },
   manifold: { name: "Manifold", trust: "play_money", trustScore: 0.3, money: "MANA", note: "Play money (mana), not withdrawable. Useful as a crowd signal only." },
+  jupiter: { name: "Jupiter", trust: "high", trustScore: 0.85, money: "USDC", note: "Polymarket and Kalshi liquidity on Solana; buy in USDC from a Solana wallet." },
 };
 
 export const HOSTS = {
@@ -51,6 +55,7 @@ export const HOSTS = {
   kalshi: "api.elections.kalshi.com",
   limitless: "api.limitless.exchange",
   manifold: "api.manifold.markets",
+  jupiter: "api.jup.ag",
 } as const;
 
 const TIMEOUT_MS = 4000;
@@ -246,11 +251,68 @@ export async function getManifold(slug: string): Promise<Market | null> {
   return manifoldMarket(await getJson(`https://${HOSTS.manifold}/v0/slug/${q(slug)}`));
 }
 
+// ---- Jupiter Predict (Solana) -------------------------------------------------------------
+// Jupiter routes orders to Polymarket and Kalshi liquidity and settles on Solana in USDC.
+// Prices are micro-USD (1,000,000 = $1). Needs JUPITER_API_KEY (server side only).
+export const JUP_API = "https://api.jup.ag/prediction/v1";
+export async function jupGet(path: string): Promise<any> {
+  const key = process.env.JUPITER_API_KEY;
+  if (!key) throw new Error("JUPITER_API_KEY not set");
+  const res = await fetch(JUP_API + path, { headers: { accept: "application/json", "x-api-key": key }, signal: AbortSignal.timeout(TIMEOUT_MS + 2000) });
+  if (!res.ok) throw new Error(`Jupiter ${res.status}`);
+  return res.json();
+}
+const micro = (v: unknown) => { const n = num(v); return n == null ? null : round(n / 1e6); };
+export function jupiterMarket(m: any, event: any): Market | null {
+  if (!m || m.status !== "open") return null;
+  const et = event?.metadata?.title ?? event?.title ?? null;
+  const mt = String(m.title ?? "");
+  const single = !mt || /^(yes|no)$/i.test(mt) || mt === et;
+  const p = m.pricing ?? {};
+  const yes = micro(p.buyYesPriceUsd), no = micro(p.buyNoPriceUsd);
+  if (yes == null && no == null) return null;
+  return {
+    venue: "jupiter",
+    market_ref: String(m.marketId),
+    title: single ? String(et ?? mt) : `${et} — ${mt}`,
+    event_title: et,
+    yes_price: yes,
+    no_price: no,
+    volume: round(num(p.volume) ?? num(event?.volumeUsd), 0),
+    volume_unit: "USD",
+    closes_at: iso(m.closeTime ?? event?.metadata?.closeTime),
+    url: `https://jup.ag/prediction/${encodeURIComponent(String(event?.eventId ?? m.eventId ?? ""))}`,
+    // Jupiter's fee is quadratic in price, highest at 50c: its own example (100 contracts at
+    // $0.25 cost $1.32 in fees) gives 0.07 x p x (1-p) per contract, the same curve as Kalshi.
+    yes_fee: quad(0.07, yes),
+    source: m.provider === "polymarket" ? "Polymarket" : m.provider ? "Kalshi" : null,
+    tradable: m.tradable !== false,
+  };
+}
+export async function searchJupiter(query: string): Promise<Market[]> {
+  if (!process.env.JUPITER_API_KEY) return [];
+  const runs = await Promise.allSettled(["polymarket", "kalshi"].map((prov) => jupGet(`/events/search?query=${q(query.slice(0, 200))}&provider=${prov}&limit=10`)));
+  const out: Market[] = [];
+  for (const r of runs) {
+    if (r.status !== "fulfilled") continue;
+    for (const event of r.value?.data ?? []) {
+      if (event.isActive === false) continue;
+      for (const m of event.markets ?? []) { const mk = jupiterMarket(m, event); if (mk) out.push(mk); }
+    }
+  }
+  return out;
+}
+export async function getJupiter(marketId: string): Promise<Market | null> {
+  const m = await jupGet(`/markets/${q(marketId)}`);
+  return jupiterMarket(m?.data ?? m, null);
+}
+
 export const SEARCH: Record<Venue, (query: string) => Promise<Market[]>> = {
   polymarket: searchPolymarket,
   kalshi: searchKalshi,
   limitless: searchLimitless,
   manifold: searchManifold,
+  jupiter: searchJupiter,
 };
 
 export const LOOKUP: Record<Venue, (ref: string) => Promise<Market | null>> = {
@@ -258,6 +320,7 @@ export const LOOKUP: Record<Venue, (ref: string) => Promise<Market | null>> = {
   kalshi: getKalshi,
   limitless: getLimitless,
   manifold: getManifold,
+  jupiter: getJupiter,
 };
 
 // ---- Ranking ---------------------------------------------------------------

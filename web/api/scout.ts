@@ -1,10 +1,10 @@
-// GET /api/scout?q=... : search Polymarket, Kalshi, Limitless and Manifold at once.
+// GET /api/scout?q=... : search Polymarket, Kalshi, Limitless, Manifold and Jupiter (Solana) at once.
 // Same matching and ranking as the Market Radar PayBox plugin (api/_venues.ts is a copy
 // of src/venues.ts, plus trading fees), returned as JSON for the web app. Read-only; no keys needed.
 import { FUND_AMOUNT, FUND_CHAIN, fundingCosts } from "./_funding.js";
 import { SEARCH, VENUES, expandAliases, extractTopic, isSpecific, names, relevance, score, tokens, type Market, type Venue } from "./_venues.js";
 
-const VENUE_IDS: Venue[] = ["polymarket", "kalshi", "limitless", "manifold"];
+const VENUE_IDS: Venue[] = ["polymarket", "kalshi", "limitless", "manifold", "jupiter"];
 
 /** The topic, its spelled-out form ("PSG" -> "Paris Saint-Germain") and its most distinctive word. */
 function searchTerms(topic: string): string[] {
@@ -202,7 +202,7 @@ export async function search(query: string, limit = 12) {
     // Markets with the user's own numbers and direction ("above 150k") come first.
     .sort((a, b) => Number(fitsQuery(topic, b)) - Number(fitsQuery(topic, a)))
     .slice(0, limit)
-    .map((m) => ({ ...m, venue_name: VENUES[m.venue].name, trust: VENUES[m.venue].trust, match: Math.round(score(topic, m) * 100) / 100 }));
+    .map((m) => ({ ...m, venue_name: m.venue === "jupiter" && m.source ? `Jupiter · ${m.source}` : VENUES[m.venue].name, trust: VENUES[m.venue].trust, match: Math.round(score(topic, m) * 100) / 100 }));
   const cmp = compare(ranked, funding);
   const against = cmp ? ranked.filter((m) => cmp.refs.includes(m.market_ref)) : ranked.filter((m) => m.trust !== "play_money").slice(0, 3);
   return { query, topic, markets: ranked, compare: cmp, venues, pools: matchPools(pools, against) };

@@ -54,8 +54,9 @@ export async function fundingCosts(): Promise<Partial<Record<Venue, number>>> {
   const got = await Promise.all(venues.map(quotePct));
   const pct: Partial<Record<Venue, number>> = {};
   venues.forEach((v, i) => { if (got[i] != null) pct[v] = got[i]!; });
+  pct.jupiter = 0; // bought straight from the user's Solana wallet in USDC: nothing to move
   if (Object.keys(pct).length) cache = { at: Date.now(), pct };
   return pct;
 }
 
-export const FUND_CHAIN: Partial<Record<Venue, string>> = Object.fromEntries(Object.entries(ROUTE).map(([v, r]) => [v, r!.chain]));
+export const FUND_CHAIN: Partial<Record<Venue, string>> = { ...Object.fromEntries(Object.entries(ROUTE).map(([v, r]) => [v, r!.chain])), jupiter: "Solana (your wallet)" };
