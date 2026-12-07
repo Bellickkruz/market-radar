@@ -1,13 +1,28 @@
 # Market Radar 🛰️
 
-**Market Radar is a prediction market aggregator.** Type the market you're looking for and it searches Polymarket, Kalshi, Limitless and Manifold at once, so you don't have to visit each one to find who lists it. **Find the best odds on any prediction market. Fund it from any coin, through NEAR Intents. And when you want to try one on NEAR itself, Radar Pools is our own prediction market contract on NEAR testnet.**
+**Market Radar is a prediction market aggregator.** Type the market you're looking for and it searches Polymarket, Kalshi, Limitless, Manifold and now **Jupiter on Solana** at once, so you don't have to visit each one to find who lists it and who's cheapest.
 
-- **Live app (NEAR HACKATHON entry):** https://market-radar-taupe.vercel.app (Radar Pools: switch the header to **Testnet**, or https://market-radar-taupe.vercel.app/?net=testnet)
-- **Demo video (on X):** https://x.com/Bellickkruz/status/2120967045974225007
-- **What was built for NEAR HACKATHON:** the `web/` app, compared with the pre-hackathon baseline in [`pre-hackathon...main`](https://github.com/Bellickkruz/market-radar/compare/pre-hackathon...main) (see [Disclosure](#disclosure))
-- **Radar Pools contract (NEAR testnet):** [`pools.mradar-mwcw3x85.testnet`](https://testnet.nearblocks.io/address/pools.mradar-mwcw3x85.testnet)
-- **Tracks:** `defi` (a prediction market on NEAR, plus cross-chain settlement through NEAR Intents), `realworld` (stablecoin payments for consumers)
-- **Other project by the same author:** [PayPact](https://github.com/Bellickkruz/paypact), escrowed invoice links on NEAR. The two projects share no code.
+- **Live app:** https://market-radar-taupe.vercel.app
+- **Solana Perps & Prediction Markets entry:** what was built during the hackathon is listed right below, and the code difference is [`pre-solana...main`](https://github.com/Bellickkruz/market-radar/compare/pre-solana...main).
+
+## New for Solana Perps & Prediction Markets (Dec 2026)
+
+Before this hackathon, Market Radar could find the cheapest venue for a prediction market but couldn't trade it: you had to leave, open an account on the venue and move money there. **Now, when the market is on Jupiter, you can buy it right here, on Solana, from your own wallet.**
+
+1. **Jupiter Predict is a fifth venue.** Every search also asks Jupiter's Prediction API (Polymarket and Kalshi liquidity, settled on Solana in USDC). Jupiter markets join the **same-question comparison**, so you see Jupiter's YES/NO price next to Polymarket's and Kalshi's, with Jupiter's fee in the **real cost** column and no funding cost (you pay straight from your Solana wallet). [`web/api/_venues.ts`](web/api/_venues.ts)
+2. **Buy on Solana.** Tap a Jupiter price, choose a stake ($5 minimum), connect **Phantom, Solflare, Backpack** or any Wallet Standard wallet, and press **Buy YES/NO on Solana**. Jupiter builds the order transaction, **your wallet signs and sends it**, and Market Radar follows the order until Jupiter's keepers fill it, with a Solscan link. [`web/src/Solana.tsx`](web/src/Solana.tsx), [`web/src/lib/solana.ts`](web/src/lib/solana.ts)
+3. **Your positions and payouts.** With a wallet connected, a **Your Solana positions** card lists every Jupiter position (contracts, cost, value now, P&L), and a **Claim** button builds and signs the payout for winning positions.
+4. **A small server proxy keeps the Jupiter API key private** and checks every input. It never signs, never holds funds, and **refuses buy orders from the US, South Korea and Australia**, where Jupiter doesn't allow prediction trading (by the visitor's IP country). [`web/api/jup.ts`](web/api/jup.ts)
+
+**Why Solana:** it's the one venue in Market Radar where finding the best price and buying it happen in the same place, in seconds, for a fraction of a cent, from a wallet you already have. There's no account to open and no bridge to cross.
+
+**Try it:** open the app, search `bitcoin`, `Fed rate cut` or a football team, and look for the **Jupiter · Polymarket** / **Jupiter · Kalshi** rows marked **buy here on Solana**. Tap a price to open the buy panel. You need USDC on Solana and at least $5 to buy. Everything up to the wallet prompt works without a wallet.
+
+Prediction markets are not legal everywhere. Check before you trade.
+
+---
+
+*Below: Market Radar as it was before this hackathon (built for the NEAR hackathon): search, comparison, funding venues from any coin through NEAR Intents, and Radar Pools on NEAR testnet.*
 
 ## The problem
 
