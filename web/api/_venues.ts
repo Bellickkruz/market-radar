@@ -291,14 +291,15 @@ export function jupiterMarket(m: any, event: any): Market | null {
   };
 }
 export async function searchJupiter(query: string): Promise<Market[]> {
-  const runs = await Promise.allSettled(["polymarket", "kalshi"].map((prov) => jupGet(`/events/search?query=${q(query.slice(0, 200))}&provider=${prov}&limit=10`)));
+  const runs = await Promise.allSettled(["polymarket", "kalshi"].map((prov) => jupGet(`/events/search?query=${q(query.slice(0, 200))}&provider=${prov}&limit=6`)));
+  const events = runs.flatMap((r) => (r.status === "fulfilled" ? r.value?.data ?? [] : [])).filter((e: any) => e?.isActive !== false);
+  // Search returns events without their markets: fetch the markets of the top few events.
+  const full = await Promise.allSettled(events.slice(0, 8).map((e: any) => (e.markets?.length ? e : jupGet(`/events/${q(String(e.eventId))}?includeMarkets=true`))));
   const out: Market[] = [];
-  for (const r of runs) {
+  for (const r of full) {
     if (r.status !== "fulfilled") continue;
-    for (const event of r.value?.data ?? []) {
-      if (event.isActive === false) continue;
-      for (const m of event.markets ?? []) { const mk = jupiterMarket(m, event); if (mk) out.push(mk); }
-    }
+    const event = r.value?.data ?? r.value;
+    for (const m of event?.markets ?? []) { const mk = jupiterMarket(m, event); if (mk) out.push(mk); }
   }
   return out;
 }
